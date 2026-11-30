@@ -113,7 +113,11 @@ export function createServer({ discord, writeChannelIds, now = Date.now }: Serve
       throw new Error("Writes to this channel are blocked: it is not listed in DISCORD_WRITE_CHANNEL_IDS.");
     }
   };
-  const content = z.string().min(1).max(MAX_MESSAGE_LENGTH).describe("Message text (up to 2000 characters)");
+  const content = z
+    .string()
+    .max(MAX_MESSAGE_LENGTH)
+    .refine((text) => text.trim().length > 0, "Message text must not be blank")
+    .describe("Message text (up to 2000 characters)");
 
   server.registerTool(
     "send_message",
@@ -167,7 +171,11 @@ export function createServer({ discord, writeChannelIds, now = Date.now }: Serve
       inputSchema: {
         channel_id: discordId("Channel or thread ID"),
         message_id: discordId("Message ID"),
-        emoji: z.string().min(1).max(100).describe("Unicode emoji, or custom emoji as <:name:id> or name:id"),
+        emoji: z
+          .string()
+          .max(100)
+          .refine(isValidEmoji, "emoji must be a Unicode emoji (such as 👍) or a custom emoji as <:name:id> or name:id")
+          .describe("Unicode emoji (such as 👍), or custom emoji as <:name:id> or name:id"),
       },
       annotations: WRITE,
     },
@@ -183,9 +191,18 @@ export function createServer({ discord, writeChannelIds, now = Date.now }: Serve
   return server;
 }
 
+const CUSTOM_EMOJI = /^<?a?:?(\w+):(\d{17,20})>?$/;
+// One Unicode emoji: a pictograph, a flag (regional indicator pair) or a keycap such as 1️⃣, plus modifiers.
+const UNICODE_EMOJI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[#*0-9]\uFE0F?\u20E3)(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200D|\uFE0F|\u20E3)*$/u;
+
+function isValidEmoji(emoji: string): boolean {
+  const trimmed = emoji.trim();
+  return CUSTOM_EMOJI.test(trimmed) || UNICODE_EMOJI.test(trimmed);
+}
+
 /** Discord expects custom emoji as name:id; Unicode emoji are sent as-is. */
 export function normalizeEmoji(emoji: string): string {
-  const custom = emoji.trim().match(/^<?a?:?(\w+):(\d{17,20})>?$/);
+  const custom = emoji.trim().match(CUSTOM_EMOJI);
   return custom ? `${custom[1]}:${custom[2]}` : emoji.trim();
 }
 

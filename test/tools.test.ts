@@ -157,6 +157,33 @@ describe("write tools", () => {
     expect(result.isError).toBe(false);
   });
 
+  it("reject an emoji that is not an emoji, such as a path segment", async () => {
+    const { call, calls } = await start();
+    for (const emoji of ["..", ".", "hello", "a/b"]) {
+      const result = await call("add_reaction", { channel_id: CHANNEL_ID, message_id: MESSAGE_ID, emoji });
+      expect(result.isError).toBe(true);
+    }
+    expect(calls.some((c) => c.method === "PUT")).toBe(false);
+  });
+
+  it("accept keycap and flag emoji", async () => {
+    const { call } = await start({
+      routes: {
+        [`PUT /channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions/${encodeURIComponent("1️⃣")}/@me`]: () => json(null, 204),
+        [`PUT /channels/${CHANNEL_ID}/messages/${MESSAGE_ID}/reactions/${encodeURIComponent("🇺🇸")}/@me`]: () => json(null, 204),
+      },
+    });
+    for (const emoji of ["1️⃣", "🇺🇸"]) {
+      expect((await call("add_reaction", { channel_id: CHANNEL_ID, message_id: MESSAGE_ID, emoji })).isError).toBe(false);
+    }
+  });
+
+  it("reject a blank message", async () => {
+    const { call, calls } = await start();
+    expect((await call("send_message", { channel_id: CHANNEL_ID, content: "   " })).isError).toBe(true);
+    expect(calls.some((c) => c.method === "POST")).toBe(false);
+  });
+
   it("refuse writes outside DISCORD_WRITE_CHANNEL_IDS without calling Discord", async () => {
     const { call, calls } = await start({ writeChannelIds: new Set([OTHER_CHANNEL_ID]) });
     const result = await call("send_message", { channel_id: CHANNEL_ID, content: "hi" });

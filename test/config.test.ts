@@ -21,6 +21,14 @@ describe("loadConfig", () => {
     expect([...config.writeChannelIds!]).toEqual([ID, "223456789012345678"]);
   });
 
+  it("rejects a write channel setting that is set but lists no IDs", () => {
+    expect(() => loadConfig({ DISCORD_TOKEN: "x", DISCORD_WRITE_CHANNEL_IDS: " , " })).toThrow(/DISCORD_WRITE_CHANNEL_IDS/);
+  });
+
+  it("treats an empty write channel setting as unset", () => {
+    expect(loadConfig({ DISCORD_TOKEN: "x", DISCORD_WRITE_CHANNEL_IDS: "" }).writeChannelIds).toBeUndefined();
+  });
+
   it("rejects a malformed write channel ID", () => {
     expect(() => loadConfig({ DISCORD_TOKEN: "x", DISCORD_WRITE_CHANNEL_IDS: "general" })).toThrow(/DISCORD_WRITE_CHANNEL_IDS/);
   });

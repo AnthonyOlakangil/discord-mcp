@@ -20,7 +20,13 @@ async function main(): Promise<void> {
   const server = createServer({ discord, writeChannelIds: config.writeChannelIds });
 
   await server.connect(new StdioServerTransport());
-  log("info", `ready on stdio${config.writeChannelIds ? ` (writes limited to ${config.writeChannelIds.size} channel(s))` : ""}`);
+  log("info", "ready on stdio");
+  log(
+    "info",
+    config.writeChannelIds
+      ? `writes limited to ${config.writeChannelIds.size} channel(s) by DISCORD_WRITE_CHANNEL_IDS`
+      : "writes allowed in any channel the bot can post in; set DISCORD_WRITE_CHANNEL_IDS to limit them",
+  );
 
   for (const warning of await checkBotSetup(discord)) log("warn", warning);
 }
