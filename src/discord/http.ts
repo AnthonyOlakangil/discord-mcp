@@ -3,7 +3,8 @@ import { log } from "../log.js";
 const API_BASE = "https://discord.com/api/v10";
 const USER_AGENT = "DiscordBot (https://github.com/AnthonyOlakangil/discord-mcp, 1.0.0)";
 const MAX_RETRIES = 3;
-const MAX_RATE_LIMIT_WAIT_MS = 30_000;
+const MAX_RATE_LIMIT_WAIT_MS = 10_000;
+const REQUEST_TIMEOUT_MS = 15_000;
 const SERVER_ERROR_WAIT_MS = 1_000;
 
 type Query = Record<string, string | number | undefined>;
@@ -40,17 +41,20 @@ export function createDiscordClient({ token, fetchFn = fetch, sleep = defaultSle
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
     for (let attempt = 0; ; attempt++) {
-      const response = await fetchFn(url, {
+      const response = await send(fetchFn, url, {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
       if (response.ok) {
         return (response.status === 204 ? undefined : await response.json()) as T;
       }
 
       const payload = await readJson(response);
-      const retryable = response.status === 429 || response.status >= 500;
+      // A 429 means Discord rejected the request, so retrying is always safe. After a 5xx a POST may already
+      // have gone through, so only reads and idempotent PUTs are retried; a message is never sent twice.
+      const retryable = response.status === 429 || (response.status >= 500 && method !== "POST");
       if (!retryable || attempt >= MAX_RETRIES) throw toApiError(response.status, payload, method, path);
 
       const waitMs = response.status === 429 ? rateLimitWait(response, payload) : SERVER_ERROR_WAIT_MS;
@@ -70,6 +74,17 @@ export function createDiscordClient({ token, fetchFn = fetch, sleep = defaultSle
     post: (path, body) => request("POST", path, undefined, body),
     put: (path) => request("PUT", path),
   };
+}
+
+async function send(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+  try {
+    return await fetchFn(url, init);
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") {
+      throw new DiscordApiError(`Discord did not respond within ${REQUEST_TIMEOUT_MS / 1000}s. Try again shortly.`, 0);
+    }
+    throw new DiscordApiError(`Could not reach Discord: ${error instanceof Error ? error.message : String(error)}`, 0);
+  }
 }
 
 function buildUrl(path: string, query?: Query): string {

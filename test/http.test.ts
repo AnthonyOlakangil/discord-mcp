@@ -60,8 +60,8 @@ describe("Discord HTTP client", () => {
   });
 
   it("does not wait for very long rate limits", async () => {
-    const { fetchFn, calls } = fakeDiscord({ "GET /users/@me": () => json({ retry_after: 600, global: true }, 429) });
-    await expect(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me")).rejects.toThrow(/600/);
+    const { fetchFn, calls } = fakeDiscord({ "GET /users/@me": () => json({ retry_after: 20, global: true }, 429) });
+    await expect(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me")).rejects.toThrow(/20s/);
     expect(calls.length).toBe(1);
   });
 
@@ -94,6 +94,38 @@ describe("Discord HTTP client", () => {
     const { fetchFn } = fakeDiscord({ "GET /users/@me": () => json({ message: "boom" }, 500) });
     const error = await rejectionOf(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me"));
     expect(String(error.message)).not.toContain(TOKEN);
+  });
+
+  it("retries a read after a server error", async () => {
+    let attempts = 0;
+    const { fetchFn } = fakeDiscord({ "GET /users/@me": () => (++attempts === 1 ? json({}, 503) : json({ id: "1" })) });
+    await expect(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me")).resolves.toEqual({ id: "1" });
+  });
+
+  it("never resends a message after a server error, since it may already have been posted", async () => {
+    const { fetchFn, calls } = fakeDiscord({ "POST /channels/5/messages": () => json({ message: "Internal Server Error" }, 500) });
+    await rejectionOf(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).post("/channels/5/messages", { content: "hi" }));
+    expect(calls).toHaveLength(1);
+  });
+
+  it("retries a rate-limited message, since Discord rejected it before posting", async () => {
+    let attempts = 0;
+    const { fetchFn } = fakeDiscord({
+      "POST /channels/5/messages": () => (++attempts === 1 ? json({ retry_after: 0.5 }, 429) : json({ id: "9" })),
+    });
+    await createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).post("/channels/5/messages", {});
+    expect(attempts).toBe(2);
+  });
+
+  it("gives every request a timeout and explains when Discord does not answer", async () => {
+    let signal: AbortSignal | undefined;
+    const fetchFn = (async (_url: string, init?: RequestInit) => {
+      signal = init?.signal ?? undefined;
+      throw new DOMException("The operation was aborted due to timeout", "TimeoutError");
+    }) as unknown as typeof fetch;
+    const error = await rejectionOf(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me"));
+    expect(signal).toBeInstanceOf(AbortSignal);
+    expect(error.message).toMatch(/did not respond/i);
   });
 
   it("returns undefined for 204 No Content", async () => {
