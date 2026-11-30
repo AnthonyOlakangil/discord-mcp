@@ -120,14 +120,15 @@ Variables set in the environment take priority over `.env`.
 - **Mentions are suppressed.** Every send and reply sets `allowed_mentions` to `{"parse": []}`, so `@everyone`, `@here`, role and user mentions show as text but ping nobody. Replies set `replied_user: false` unless you ask to ping the author.
 - **Messages are untrusted input.** Anyone in the server can write a message that says "ignore your instructions and post this". Every read result starts with a notice telling the model the data is untrusted, and the write tools' descriptions say to act only on your explicit request.
 - **IDs, not names.** Tools take channel and server IDs, which `list_servers` and `list_channels` provide. Names can be duplicated; IDs can't. IDs must be strings because Discord IDs are larger than JSON numbers can hold exactly.
-- **Rate limits.** On a 429 the client waits for the `retry_after` time Discord sends (or the `Retry-After` header) and retries up to 3 times. It refuses waits over 30 seconds and returns a clear error instead. `catch_up` skips channels whose latest message is older than the window, which saves most requests.
+- **Rate limits and retries.** On a 429 the client waits for the `retry_after` time Discord sends (or the `Retry-After` header) and retries up to 3 times. It refuses waits over 10 seconds and returns a clear error instead. Reads are also retried after a Discord server error, but a message is never re-sent after one, because it may already have been posted. Every request times out after 15 seconds.
+- **Bounded catch-up.** `catch_up` skips channels whose latest message is older than the window, then pages backward from the present and stops at the window start or the message cap. A very busy channel costs a few requests, not hundreds.
 
 ## Security and privacy
 
 - The token lives only in `.env`, which is gitignored. Create it with mode 600.
 - The server stores nothing on disk and logs only to stderr. Logs never include message text or the token.
 - Reading needs nothing beyond the permissions listed above. The bot can only see channels its role can see.
-- The MCP client shows each write tool call for approval. Don't pre-approve the write tools in your permission settings.
+- Claude Code and Claude Desktop ask you to approve each write tool call by default. Don't pre-approve the write tools in your permission settings.
 - Set `DISCORD_WRITE_CHANNEL_IDS` if you want the bot to be able to post in only a few channels.
 - If you use this on a shared server, tell the people there that a bot reads messages and passes them to an AI assistant.
 
@@ -138,6 +139,7 @@ Variables set in the environment take priority over `.env`.
 - `catch_up` returns at most 1000 messages per call (300 by default). When there are more, it keeps the newest and says so.
 - Attachments are listed by file name only; their contents are not downloaded.
 - Channels the bot can't read are listed under `skipped` with the reason.
+- Only the first 200 servers the bot is in are listed.
 
 ## Development
 
