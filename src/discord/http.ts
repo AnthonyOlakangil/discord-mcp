@@ -41,14 +41,16 @@ export function createDiscordClient({ token, fetchFn = fetch, sleep = defaultSle
     if (body !== undefined) headers["Content-Type"] = "application/json";
 
     for (let attempt = 0; ; attempt++) {
-      const response = await send(fetchFn, url, {
-        method,
-        headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-      });
+      const response = await guardNetwork(method, () =>
+        fetchFn(url, {
+          method,
+          headers,
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+        }),
+      );
       if (response.ok) {
-        return (response.status === 204 ? undefined : await response.json()) as T;
+        return (response.status === 204 ? undefined : await guardNetwork(method, () => response.json())) as T;
       }
 
       const payload = await readJson(response);
@@ -76,14 +78,17 @@ export function createDiscordClient({ token, fetchFn = fetch, sleep = defaultSle
   };
 }
 
-async function send(fetchFn: typeof fetch, url: string, init: RequestInit): Promise<Response> {
+/** Turns timeouts and connection failures (while sending or reading the body) into readable errors. */
+async function guardNetwork<T>(method: string, fn: () => Promise<T>): Promise<T> {
   try {
-    return await fetchFn(url, init);
+    return await fn();
   } catch (error) {
+    // A write that timed out may still have reached Discord, so don't invite a blind retry.
+    const advice = method === "POST" ? "The message may have been delivered; check the channel before trying again." : "Try again shortly.";
     if (error instanceof Error && error.name === "TimeoutError") {
-      throw new DiscordApiError(`Discord did not respond within ${REQUEST_TIMEOUT_MS / 1000}s. Try again shortly.`, 0);
+      throw new DiscordApiError(`Discord did not respond within ${REQUEST_TIMEOUT_MS / 1000}s. ${advice}`, 0);
     }
-    throw new DiscordApiError(`Could not reach Discord: ${error instanceof Error ? error.message : String(error)}`, 0);
+    throw new DiscordApiError(`Could not reach Discord: ${error instanceof Error ? error.message : String(error)}. ${advice}`, 0);
   }
 }
 

@@ -128,6 +128,28 @@ describe("Discord HTTP client", () => {
     expect(error.message).toMatch(/did not respond/i);
   });
 
+  it("warns that a timed-out message may already have been posted", async () => {
+    const fetchFn = (async () => {
+      throw new DOMException("timeout", "TimeoutError");
+    }) as unknown as typeof fetch;
+    const error = await rejectionOf(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).post("/channels/5/messages", {}));
+    expect(error.message).toMatch(/may have been delivered/i);
+  });
+
+  it("maps a timeout while reading the response body to a readable error", async () => {
+    const fetchFn = (async () =>
+      ({
+        ok: true,
+        status: 200,
+        json: async () => {
+          throw new DOMException("timeout", "TimeoutError");
+        },
+      }) as unknown as Response) as unknown as typeof fetch;
+    const error = await rejectionOf(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).get("/users/@me"));
+    expect(error).toBeInstanceOf(DiscordApiError);
+    expect(error.message).toMatch(/did not respond/i);
+  });
+
   it("returns undefined for 204 No Content", async () => {
     const { fetchFn } = fakeDiscord({ "PUT /x": () => json(null, 204) });
     await expect(createDiscordClient({ token: TOKEN, fetchFn, sleep: noSleep }).put("/x")).resolves.toBeUndefined();
