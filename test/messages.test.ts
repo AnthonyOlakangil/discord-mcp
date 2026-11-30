@@ -54,4 +54,19 @@ describe("fetchMessagesSince", () => {
     // Keeps the most recent messages so the catch-up reaches the present.
     expect(result.messages.at(-1)!.content).toBe("message 250");
   });
+
+  it("stops requesting once it has more than the cap, even in a very busy channel", async () => {
+    const { client, calls } = clientWith(messagesEndingAt(NOW, 5000));
+    const result = await fetchMessagesSince(client, CHANNEL_ID, idAt(NOW - 4000 * 60_000), 120);
+    expect(result.messages).toHaveLength(120);
+    expect(result.truncated).toBe(true);
+    expect(calls.length).toBeLessThanOrEqual(2);
+  });
+
+  it("never returns messages from before the window", async () => {
+    const { client } = clientWith();
+    const start = idAt(NOW - 10 * 60_000 - 1);
+    const result = await fetchMessagesSince(client, CHANNEL_ID, start, 1000);
+    expect(result.messages.map((m) => m.content)).toEqual(Array.from({ length: 11 }, (_, i) => `message ${240 + i}`));
+  });
 });

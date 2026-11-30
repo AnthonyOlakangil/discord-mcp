@@ -25,8 +25,9 @@ export async function fetchRecentMessages(
 }
 
 /**
- * Every message after `afterId`, oldest first, up to `max`.
- * If there are more than `max`, keeps the newest `max` so the result always reaches the present.
+ * Messages newer than `afterId`, oldest first, keeping at most the newest `max`.
+ * Pages backwards from the present and stops as soon as it passes the window start or the cap,
+ * so a busy channel costs at most about max/100 requests.
  */
 export async function fetchMessagesSince(
   client: DiscordClient,
@@ -34,13 +35,15 @@ export async function fetchMessagesSince(
   afterId: string,
   max: number,
 ): Promise<{ messages: ApiMessage[]; truncated: boolean }> {
+  const start = BigInt(afterId);
   const collected: ApiMessage[] = [];
-  let cursor = afterId;
-  for (;;) {
-    const page = await client.get<ApiMessage[]>(`/channels/${channelId}/messages`, { limit: PAGE_SIZE, after: cursor });
-    collected.push(...page);
-    if (page.length < PAGE_SIZE) break;
-    cursor = page.reduce((newest, m) => (BigInt(m.id) > BigInt(newest) ? m.id : newest), page[0]!.id);
+  let cursor: string | undefined;
+  while (collected.length <= max) {
+    const page = await client.get<ApiMessage[]>(`/channels/${channelId}/messages`, { limit: PAGE_SIZE, before: cursor });
+    const inWindow = page.filter((m) => BigInt(m.id) > start);
+    collected.push(...inWindow);
+    if (page.length < PAGE_SIZE || inWindow.length < page.length) break;
+    cursor = page.reduce((oldest, m) => (BigInt(m.id) < BigInt(oldest) ? m.id : oldest), page[0]!.id);
   }
   const sorted = collected.sort(byIdAscending);
   const truncated = sorted.length > max;

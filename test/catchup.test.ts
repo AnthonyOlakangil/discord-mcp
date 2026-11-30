@@ -48,11 +48,12 @@ describe("catchUp", () => {
     expect(result.truncated).toBe(false);
   });
 
-  it("asks Discord only for messages after the window start", async () => {
-    const { client, calls } = setup();
-    await catchUp(client, { hours: 3, maxMessages: 300, now: NOW });
-    const call = calls.find((c) => c.path === `/channels/${CHANNEL_ID}/messages`)!;
-    expect(call.query.get("after")).toBe(snowflakeFromTime(NOW - 3 * HOUR));
+  it("leaves out messages older than the window start", async () => {
+    const { client } = setup();
+    const result = await catchUp(client, { hours: 3, maxMessages: 300, now: NOW });
+    const start = BigInt(snowflakeFromTime(NOW - 3 * HOUR));
+    const ids = result.channels.flatMap((c) => c.messages.map((m) => BigInt(m.id)));
+    expect(ids.every((id) => id > start)).toBe(true);
   });
 
   it("skips channels with no activity in the window without fetching them", async () => {
