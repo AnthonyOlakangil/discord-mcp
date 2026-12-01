@@ -44,17 +44,25 @@ Each message includes the author, an ISO timestamp, the content, a short excerpt
 
 ## Setup
 
-You need Node.js 22.12 or newer and a Discord server where you can add a bot.
+> [!IMPORTANT]
+> **This server works through a Discord bot, and that bot must be a member of every Discord server you want to read.** It does not use your personal account, so it can't see anything just because you can. It only sees the servers it has been invited to, and only the channels its role can view.
 
-### 1. Create the bot
+Before you start, you need:
 
-1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**.
-2. Open **Bot**, click **Reset Token**, and copy the token. You'll paste it into `.env` in step 2.
-3. On the same page, under **Privileged Gateway Intents**, turn on **Message Content Intent** and save. Without it, Discord returns empty text for most messages.
-4. Open **OAuth2 > URL Generator**. Tick the `bot` scope, then these permissions: **View Channels**, **Read Message History**, **Send Messages**, **Send Messages in Threads**, **Add Reactions**.
-5. Open the generated URL, pick your server, and authorize. You need the Manage Server permission there, or ask an admin to do it.
+- **Node.js 22.12 or newer.**
+- **A Discord bot of your own.** Step 1 shows how to create one. It takes about five minutes and is free.
+- **Permission to add that bot to your server.** That means the **Manage Server** permission there. If you don't have it (on a work or community server, for example), ask an admin to open your invite link. Let the people in the server know that the bot reads messages and passes them to an AI assistant.
 
-To limit what the bot can read, give its role access only to the channels you want it to see.
+### 1. Create the bot and add it to your server
+
+1. Go to the [Discord Developer Portal](https://discord.com/developers/applications) and click **New Application**. Give it any name; this becomes the bot's name in your server.
+2. Open the **Bot** tab, click **Reset Token**, and copy the token. Keep it private, since anyone with it can act as your bot. You'll paste it into `.env` in step 2.
+3. On the same **Bot** page, under **Privileged Gateway Intents**, turn on **Message Content Intent** and click **Save Changes**. Without it, Discord returns empty text for most messages.
+4. Open **OAuth2 > URL Generator**. Under **Scopes**, tick `bot`. Under **Bot Permissions**, tick **View Channels**, **Read Message History**, **Send Messages**, **Send Messages in Threads** and **Add Reactions**.
+5. Copy the **Generated URL** at the bottom and open it in your browser. Pick your server and click **Authorize**. If your server isn't in the list, you don't have Manage Server there, so send the link to an admin instead.
+6. Check that the bot now appears in your server's member list. It shows as offline, which is normal: this project talks to Discord over its web API and never keeps the bot "online".
+
+To use it on more than one server, open the same invite URL again for each one. To limit what the bot can read, give its role access only to the channels you want it to see.
 
 ### 2. Install
 
