@@ -1,6 +1,7 @@
 {
   "name": "discord-mcp",
   "version": "1.0.0",
+  "license": "MIT",
   "description": "MCP server that lets Claude read, catch up on, and carefully post to Discord through a bot account.",
   "type": "module",
   "bin": {

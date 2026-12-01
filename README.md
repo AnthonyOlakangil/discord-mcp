@@ -176,3 +176,7 @@ src/
     setup.ts         startup check for the Message Content intent
 test/                vitest suites with a fake Discord API
 ```
+
+## License
+
+[MIT](LICENSE)
